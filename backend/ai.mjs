@@ -1,17 +1,53 @@
 // Server-only provider integration.
 import { explanationSchema, PublicError, validateExplanation } from './contracts.mjs';
 
+function cleanSetting(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (text.length >= 2 && ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'")))) return text.slice(1, -1).trim();
+  return text;
+}
+function selectedProvider(env) {
+  const explicit = cleanSetting(env.AI_PROVIDER).toLowerCase();
+  // Recognize a single configured provider without requiring a selector.
+  // Never choose between multiple keys: that could change billing/provider.
+  if (explicit) return explicit;
+  const configured = [['gemini', 'GEMINI_API_KEY'], ['groq', 'GROQ_API_KEY'], ['openai', 'OPENAI_API_KEY']].filter(([, key]) => cleanSetting(env[key]));
+  return configured.length === 1 ? configured[0][0] : 'openai';
+}
 export function providerConfig(env = process.env) {
-  const provider = env.AI_PROVIDER || 'openai';
+  const provider = selectedProvider(env);
   const providers = {
-    openai: { key: env.OPENAI_API_KEY, model: env.OPENAI_MODEL || 'gpt-4.1-mini', url: 'https://api.openai.com/v1/chat/completions' },
-    groq: { key: env.GROQ_API_KEY, model: env.GROQ_MODEL || 'openai/gpt-oss-120b', url: 'https://api.groq.com/openai/v1/chat/completions' },
-    gemini: { key: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || 'gemini-3.5-flash-lite', url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions' },
+    openai: { key: cleanSetting(env.OPENAI_API_KEY), model: cleanSetting(env.OPENAI_MODEL) || 'gpt-4.1-mini', url: 'https://api.openai.com/v1/chat/completions' },
+    groq: { key: cleanSetting(env.GROQ_API_KEY), model: cleanSetting(env.GROQ_MODEL) || 'openai/gpt-oss-120b', url: 'https://api.groq.com/openai/v1/chat/completions' },
+    gemini: { key: cleanSetting(env.GEMINI_API_KEY), model: cleanSetting(env.GEMINI_MODEL) || 'gemini-3.5-flash-lite', url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions' },
   };
   if (!Object.hasOwn(providers, provider)) throw new PublicError('AI_NOT_CONFIGURED', 503);
   const { key, model, url } = providers[provider];
   if (!key?.trim()) throw new PublicError('AI_NOT_CONFIGURED', 503);
   return { provider, key, model, url };
+}
+
+export function providerStatus(env = process.env) {
+  const selected = selectedProvider(env);
+  const known = ['openai', 'groq', 'gemini'].includes(selected);
+  // Only booleans and fixed labels, never raw env values or secret lengths.
+  const configuration = {
+    providerVariablePresent: !!cleanSetting(env.AI_PROVIDER),
+    geminiKeyPresent: !!cleanSetting(env.GEMINI_API_KEY),
+    groqKeyPresent: !!cleanSetting(env.GROQ_API_KEY),
+    openaiKeyPresent: !!cleanSetting(env.OPENAI_API_KEY),
+  };
+  const deployment = {
+    environment: ['production', 'preview', 'development'].includes(env.VERCEL_ENV) ? env.VERCEL_ENV : 'local',
+    commit: /^[a-f0-9]{40}$/i.test(env.VERCEL_GIT_COMMIT_SHA || '') ? env.VERCEL_GIT_COMMIT_SHA.slice(0, 7) : null,
+  };
+  const details = { statusVersion: 'gemini-config-v2', configuration, deployment };
+  try {
+    const { provider, model } = providerConfig(env);
+    return { ready: true, provider, model, ...details };
+  } catch {
+    return { ready: false, provider: known ? selected : 'unsupported', reason: known ? 'MISSING_API_KEY' : 'INVALID_PROVIDER', ...details };
+  }
 }
 
 export async function completion(config, messages, schema, name, signal, fetcher = fetch) {

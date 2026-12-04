@@ -1,7 +1,7 @@
 // Backend contracts and document fixtures.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.mjs';
-import { completion, providerConfig, simplify, simplificationPrompt } from './ai.mjs';
+import { completion, providerConfig, providerStatus, simplify, simplificationPrompt } from './ai.mjs';
 import { MAX_TEXT, validateExplanation, validateRequest } from './contracts.mjs';
 import { extractDocument } from './extract.mjs';
 
@@ -12,6 +12,31 @@ const result = () => ({
 });
 const config = { provider: 'openai', key: 'test-secret', model: 'test', url: 'https://provider.invalid' };
 describe('Контракты и реальные AI-запросы', () => {
+  it('нормализует пробелы, регистр и кавычки настроек Vercel', () => {
+    const config = providerConfig({ AI_PROVIDER: ' "Gemini " \n', GEMINI_API_KEY: ' "fixture-key" ', GEMINI_MODEL: ' gemini-3.5-flash-lite ' });
+    expect(config.provider).toBe('gemini');
+    expect(config.key).toBe('fixture-key');
+    expect(config.model).toBe('gemini-3.5-flash-lite');
+  });
+  it('распознаёт единственный ключ, но не переключает явно выбранного провайдера', () => {
+    expect(providerConfig({ GEMINI_API_KEY: 'fixture-key' }).provider).toBe('gemini');
+    expect(() => providerConfig({ AI_PROVIDER: 'groq', GEMINI_API_KEY: 'fixture-key' })).toThrow('AI_NOT_CONFIGURED');
+    expect(() => providerConfig({ GROQ_API_KEY: 'a', GEMINI_API_KEY: 'b' })).toThrow('AI_NOT_CONFIGURED');
+  });
+  it('диагностика показывает только наличие переменных и известные значения', () => {
+    const status = providerStatus({ AI_PROVIDER: 'accidentally-pasted-secret', GEMINI_API_KEY: 'fixture-secret', VERCEL_ENV: 'production', VERCEL_GIT_COMMIT_SHA: 'a'.repeat(40) });
+    expect(status.ready).toBe(false);
+    expect(status.provider).toBe('unsupported');
+    expect(status.reason).toBe('INVALID_PROVIDER');
+    expect(status.configuration.geminiKeyPresent).toBe(true);
+    expect(status.deployment).toEqual({ environment: 'production', commit: 'aaaaaaa' });
+    expect(JSON.stringify(status)).not.toContain('fixture-secret');
+    expect(JSON.stringify(status)).not.toContain('accidentally-pasted-secret');
+  });
+  it('отличает отсутствующий ключ от готовой конфигурации Gemini', () => {
+    expect(providerStatus({ AI_PROVIDER: 'gemini' })).toMatchObject({ ready: false, provider: 'gemini', reason: 'MISSING_API_KEY', statusVersion: 'gemini-config-v2' });
+    expect(providerStatus({ GEMINI_API_KEY: 'fixture-key' })).toMatchObject({ ready: true, provider: 'gemini' });
+  });
   it('требует согласие и проверяет язык, размер и уровень', () => {
     expect(() => validateRequest({ text: source, language: 'ru', level: 'easy' })).toThrow('CONSENT_REQUIRED');
     expect(() => validateRequest({ consent: true, text: source, language: 'en', level: 'easy' })).toThrow('INVALID_OPTIONS');

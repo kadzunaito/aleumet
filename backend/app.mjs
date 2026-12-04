@@ -4,7 +4,7 @@ import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import { fileURLToPath } from 'node:url';
 import { extractDocument } from './extract.mjs';
-import { providerConfig, simplify } from './ai.mjs';
+import { providerStatus, simplify } from './ai.mjs';
 import { MAX_FILE, PublicError, validateRequest } from './contracts.mjs';
 
 export function createApp(options = {}) {
@@ -14,8 +14,7 @@ export function createApp(options = {}) {
   app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], imgSrc: ["'self'", 'data:'], connectSrc: ["'self'"], objectSrc: ["'none'"], frameAncestors: ["'none'"] } } }));
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.get('/api/status', (_req, res) => {
-    try { const { provider, model } = providerConfig(); res.json({ ready: true, provider, model }); }
-    catch { res.json({ ready: false, provider: ['groq', 'gemini'].includes(process.env.AI_PROVIDER) ? process.env.AI_PROVIDER : 'openai' }); }
+    res.json(providerStatus());
   });
   const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 15, standardHeaders: 'draft-8', legacyHeaders: false, handler: (_req, res) => res.status(429).json({ code: 'RATE_LIMIT' }) });
   app.use('/api', (req, _res, next) => {
