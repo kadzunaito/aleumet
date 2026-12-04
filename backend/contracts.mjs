@@ -14,8 +14,10 @@ export function validateText(text) {
 export function validateRequest(body) {
   if (body.consent !== true) throw new PublicError('CONSENT_REQUIRED');
   if (!['kk', 'ru'].includes(body.language)) throw new PublicError('INVALID_OPTIONS');
-  if (!['easy', 'standard', 'detailed'].includes(body.level)) throw new PublicError('INVALID_OPTIONS');
-  return { text: validateText(body.text), language: body.language, level: body.level };
+  // Old cached clients may still send a level. Accept known legacy values,
+  // but always use the same plain-language mode.
+  if (body.level !== undefined && !['easy', 'standard', 'detailed'].includes(body.level)) throw new PublicError('INVALID_OPTIONS');
+  return { text: validateText(body.text), language: body.language, level: 'standard' };
 }
 export const explanationSchema = {
   type: 'object', additionalProperties: false,

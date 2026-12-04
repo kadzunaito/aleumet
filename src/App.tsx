@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ArrowRight, ArrowUpRight, BookOpen, Check, ChevronDown, CircleHelp, Columns2, Copy, Download, ExternalLink, FileCheck2, FileText, Info, Languages, LoaderCircle, LockKeyhole, Menu, MessageCircle, Minus, Paperclip, Plus, Scale, ShieldCheck, Sparkles, Square, Trash2, Volume2, WandSparkles, X } from 'lucide-react';
-import { ApiError, request, validateFile, type Explanation, type Level, type SectionKey, type ServiceStatus } from './api';
+import { ArrowRight, ArrowUpRight, BookOpen, Check, ChevronDown, CircleHelp, Columns2, Copy, Download, ExternalLink, FileCheck2, FileText, Info, Languages, LoaderCircle, LockKeyhole, Menu, MessageCircle, Minus, Paperclip, Plus, Scale, ShieldCheck, Sparkles, Trash2, WandSparkles, X } from 'lucide-react';
+import { ApiError, request, validateFile, type Explanation, type SectionKey, type ServiceStatus } from './api';
 import { errorText, extractionWarnings, messages, sectionLabels, type Language, type Messages } from './i18n';
 
 function Logo({ t }: { t: Messages }) {
@@ -19,7 +19,7 @@ function Privacy({ t, close }: { t: Messages; close: () => void }) {
   return <dialog ref={dialog} className="modal" aria-labelledby={id} onCancel={close} onClick={e => { if (e.target === e.currentTarget) close(); }}>
     <button className="icon-button modal-close" onClick={close} aria-label={t.close}><X size={20} /></button>
     <span className="feature-icon"><ShieldCheck size={27} /></span><h2 id={id}>{t.privacyTitle}</h2>
-    <p>{t.privacyBody}</p><p>{t.privacyProvider}</p><p>{t.privacyVoice}</p>
+    <p>{t.privacyBody}</p><p>{t.privacyProvider}</p>
     <div className="provider-links"><a href="https://openai.com/policies/privacy-policy/" target="_blank" rel="noopener noreferrer">OpenAI <ExternalLink size={13} /></a><a href="https://groq.com/privacy-policy/" target="_blank" rel="noopener noreferrer">Groq <ExternalLink size={13} /></a><a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">Gemini <ExternalLink size={13} /></a></div>
     <button className="primary-button" onClick={close}>{t.understand}<Check size={16} /></button>
   </dialog>;
@@ -35,10 +35,8 @@ export default function App() {
   const [privacy, setPrivacy] = useState(false);
   const [text, setText] = useState('');
   const [file, setFile] = useState<File | null>(null);
-  const [level, setLevel] = useState<Level>('standard');
   const [consent, setConsent] = useState(false);
   const [extractConsent, setExtractConsent] = useState(false);
-  const [voiceConsent, setVoiceConsent] = useState(false);
   const [busy, setBusy] = useState<'extract' | 'simplify' | null>(null);
   const [error, setError] = useState('');
   const [notes, setNotes] = useState<string[]>([]);
@@ -50,7 +48,6 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [fontSize, setFontSize] = useState(14);
   const [dragging, setDragging] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
   const [status, setStatus] = useState<ServiceStatus | null>(null);
   const [statusFailed, setStatusFailed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -58,9 +55,6 @@ export default function App() {
   const resultRef = useRef<HTMLDivElement>(null);
   const controller = useRef<AbortController | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const utterance = useRef<SpeechSynthesisUtterance | null>(null);
-  const speechQueue = useRef<string[]>([]);
-  const speechGeneration = useRef(0);
   useEffect(() => {
     document.documentElement.lang = language;
     document.title = `ӘлеуметAI — ${t.tagline}`;
@@ -68,16 +62,9 @@ export default function App() {
   useEffect(() => {
     const abort = new AbortController();
     void request<ServiceStatus>('status', { signal: abort.signal }).then(setStatus).catch(() => { if (!abort.signal.aborted) setStatusFailed(true); });
-    return () => { abort.abort(); controller.current?.abort(); if (copyTimer.current) clearTimeout(copyTimer.current); window.speechSynthesis?.cancel(); };
+    return () => { abort.abort(); controller.current?.abort(); if (copyTimer.current) clearTimeout(copyTimer.current); };
   }, []);
 
-  function stopSpeech() {
-    speechGeneration.current++;
-    speechQueue.current = [];
-    window.speechSynthesis?.cancel();
-    utterance.current = null;
-    setSpeaking(false);
-  }
   function chooseFile(candidate?: File) {
     if (!candidate || busy) return;
     const code = validateFile(candidate);
@@ -95,7 +82,7 @@ export default function App() {
       const data = new FormData(); data.append('consent', 'true'); data.append('document', file);
       const response = await request<{ text: string; warnings: string[] }>('extract', { method: 'POST', body: data, signal: abort.signal });
       setText(response.text); setNotes(response.warnings); setExtracted(true); setConsent(false);
-      setResult(null); setSource(''); stopSpeech();
+      setResult(null); setSource('');
       textarea.current?.focus();
     } catch (err) { setError(err instanceof ApiError ? err.code : 'SERVER_ERROR'); }
     finally { setBusy(null); controller.current = null; }
@@ -105,10 +92,10 @@ export default function App() {
     if (text.trim().length < 40) { setError('TEXT_TOO_SHORT'); textarea.current?.focus(); return; }
     if (text.length > 40000) { setError('TEXT_TOO_LONG'); return; }
     if (!consent) { setError('CONSENT_REQUIRED'); return; }
-    setError(''); setBusy('simplify'); setCopied(false); stopSpeech(); setResult(null); setSource(''); setCompare(false);
+    setError(''); setBusy('simplify'); setCopied(false); setResult(null); setSource(''); setCompare(false);
     const abort = new AbortController(); controller.current = abort;
     try {
-      const response = await request<Explanation>('simplify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, language, level, consent: true }), signal: abort.signal });
+      const response = await request<Explanation>('simplify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, language, consent: true }), signal: abort.signal });
       setResult(response); setSource(text); setTab('simple');
       requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' }));
     } catch (err) { setError(err instanceof ApiError ? err.code : 'SERVER_ERROR'); }
@@ -125,31 +112,9 @@ export default function App() {
     const link = document.createElement('a'); link.href = url; link.download = `AleumetAI-${result.language}.txt`;
     document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  function speak() {
-    if (speaking) { stopSpeech(); return; }
-    if (!result || !voiceConsent) { setError('CONSENT_REQUIRED'); return; }
-    if (!('speechSynthesis' in window)) { setError('SPEECH_UNAVAILABLE'); return; }
-    const voice = window.speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith(result.language));
-    if (!voice) { setError('SPEECH_UNAVAILABLE'); return; }
-    stopSpeech(); setError(''); setSpeaking(true);
-    // Short chunks avoid browser utterance-length limits without dropping text.
-    speechQueue.current = exportText(result).match(/[\s\S]{1,700}(?:\s|$)|[\s\S]{1,700}/g) || [];
-    const generation = speechGeneration.current;
-    const next = () => {
-      if (generation !== speechGeneration.current) return;
-      const chunk = speechQueue.current.shift();
-      if (!chunk) { setSpeaking(false); return; }
-      const speech = new SpeechSynthesisUtterance(chunk); utterance.current = speech;
-      speech.voice = voice; speech.lang = voice.lang; speech.rate = .92;
-      speech.onend = next;
-      speech.onerror = e => { if (generation === speechGeneration.current && e.error !== 'canceled' && e.error !== 'interrupted') { stopSpeech(); setError('SPEECH_FAILED'); } };
-      window.speechSynthesis.speak(speech);
-    };
-    next();
-  }
   function clear() {
-    controller.current?.abort(); stopSpeech(); setText(''); setFile(null); setResult(null); setSource(''); setError(''); setNotes([]); setExtracted(false);
-    setConsent(false); setExtractConsent(false); setVoiceConsent(false); setCompare(false); setCopied(false);
+    controller.current?.abort(); setText(''); setFile(null); setResult(null); setSource(''); setError(''); setNotes([]); setExtracted(false);
+    setConsent(false); setExtractConsent(false); setCompare(false); setCopied(false);
     if (input.current) input.current.value = '';
   }
   const availableTabs = result ? (Object.keys(sectionLabels[language]) as SectionKey[]).filter(key => result.sections[key]?.length) : [];
@@ -158,7 +123,7 @@ export default function App() {
     <a href="#assistant" className="skip-link">{t.skip}</a>
     <header className="header"><div className="container header-inner">
       <Logo t={t} /><nav className={menu ? 'nav nav-open' : 'nav'} aria-label={t.menu}>{[['#home', t.home], ['#faq', t.faq], ['#resources', t.resources]].map(([href, label]) => <a key={href} href={href} onClick={() => setMenu(false)}>{label}</a>)}</nav>
-      <div className="language-switch" aria-label={language === 'kk' ? 'Тіл' : 'Язык'}><Languages size={15} />{(['kk', 'ru'] as const).map(lang => <button key={lang} lang={lang} aria-pressed={language === lang} disabled={!!busy} onClick={() => { setLanguage(lang); stopSpeech(); }}>{lang === 'kk' ? 'ҚАЗ' : 'РУС'}</button>)}</div>
+      <div className="language-switch" aria-label={language === 'kk' ? 'Тіл' : 'Язык'}><Languages size={15} />{(['kk', 'ru'] as const).map(lang => <button key={lang} lang={lang} aria-pressed={language === lang} disabled={!!busy} onClick={() => setLanguage(lang)}>{lang === 'kk' ? 'ҚАЗ' : 'РУС'}</button>)}</div>
       <button className="icon-button mobile-menu" onClick={() => setMenu(!menu)} aria-label={t.menu} aria-expanded={menu}>{menu ? <X /> : <Menu />}</button>
     </div></header>
     <main>
@@ -181,7 +146,6 @@ export default function App() {
             <p className="upload-note">{t.extractNote}</p>
             {extracted && <p className="extraction-success"><Check size={14} />{t.extracted}</p>}
             {notes.map(note => <p className="extraction-warning" key={note}><Info size={14} />{extractionWarnings[note]?.[language === 'kk' ? 0 : 1]}</p>)}
-            <div className="level-field"><label htmlFor="level">{t.level}</label><select id="level" value={level} disabled={!!busy} onChange={e => setLevel(e.target.value as Level)}><option value="easy">{t.easy}</option><option value="standard">{t.standard}</option><option value="detailed">{t.detailed}</option></select></div>
             <p className="upload-note">{t.outputLanguage}</p>
             <label className="consent-label ai-consent"><input type="checkbox" checked={consent} disabled={!!busy} onChange={e => setConsent(e.target.checked)} /><span>{t.consent} <strong>({providerName})</strong></span></label><p className="upload-note">{t.consentNote}</p>
             <p id="input-error" className="error-message" role="alert">{error && errorText(error, language)}</p>
@@ -198,7 +162,6 @@ export default function App() {
                 {(result.incomplete || result.warnings.length > 0) && <div className="result-warnings"><strong><Info size={14} />{messages[result.language].warnings}</strong>{result.incomplete && <p>{messages[result.language].incomplete}</p>}{result.warnings.map((warning, i) => <p key={i}>{warning}</p>)}</div>}
               </div>
               <div className="result-actions"><button className="secondary-button" onClick={copy}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? t.copied : t.copy}</button><button className="secondary-button" onClick={download}><Download size={15} />{t.download}</button><button className="secondary-button" onClick={() => setCompare(!compare)} aria-expanded={compare}><Columns2 size={15} />{compare ? t.hideCompare : t.compare}</button></div>
-              <div className="voice-controls"><label className="consent-label"><input type="checkbox" checked={voiceConsent} onChange={e => { setVoiceConsent(e.target.checked); if (!e.target.checked) stopSpeech(); }} /><span>{t.speechConsent}</span></label><button className="secondary-button" disabled={!voiceConsent} onClick={speak}>{speaking ? <Square size={14} /> : <Volume2 size={15} />}{speaking ? t.stop : t.speak}</button><p className="upload-note">{t.voiceNote}</p></div>
               <div className="result-footer"><span><Info size={14} />{t.disclaimer}</span></div>
             </> : <div className="result-empty"><div className="empty-art"><FileText size={43} strokeWidth={1.4} /><span><Sparkles size={16} /></span></div><h4>{t.emptyTitle}</h4><p>{t.emptyText}</p></div>}
           </div>

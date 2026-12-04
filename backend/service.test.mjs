@@ -12,6 +12,20 @@ const result = () => ({
 });
 const config = { provider: 'openai', key: 'test-secret', model: 'test', url: 'https://provider.invalid' };
 describe('Контракты и реальные AI-запросы', () => {
+  it('использует единый режим без level и для запросов старого интерфейса', () => {
+    for (const level of [undefined, 'easy', 'standard', 'detailed']) {
+      expect(validateRequest({ consent: true, text: source, language: 'kk', ...(level ? { level } : {}) }).level).toBe('standard');
+    }
+    expect(() => validateRequest({ consent: true, text: source, language: 'kk', level: 'invalid' })).toThrow('INVALID_OPTIONS');
+    expect(simplificationPrompt('kk')).toContain('one consistent plain-language style');
+    expect(simplificationPrompt('kk')).not.toContain('undefined');
+  });
+  it('различает недоступную модель, неверные параметры и сбой провайдера', async () => {
+    for (const [status, code] of [[400, 'AI_REQUEST_REJECTED'], [404, 'AI_MODEL_UNAVAILABLE'], [503, 'AI_PROVIDER_BUSY']]) {
+      const fetcher = vi.fn().mockResolvedValue(new Response('private provider details', { status }));
+      await expect(completion(config, [], {}, 'test', new AbortController().signal, fetcher)).rejects.toThrow(code);
+    }
+  });
   it('нормализует пробелы, регистр и кавычки настроек Vercel', () => {
     const config = providerConfig({ AI_PROVIDER: ' "Gemini " \n', GEMINI_API_KEY: ' "fixture-key" ', GEMINI_MODEL: ' gemini-3.5-flash-lite ' });
     expect(config.provider).toBe('gemini');

@@ -1,9 +1,8 @@
 import type { Language } from './i18n';
 export type SectionKey = 'simple' | 'summary' | 'keyPoints' | 'terms' | 'rights' | 'deadlines' | 'steps';
-export type Level = 'easy' | 'standard' | 'detailed';
 export type Explanation = {
   title: string; sections: Record<SectionKey, string[]>; warnings: string[];
-  incomplete: boolean; language: Language; level: Level;
+  incomplete: boolean; language: Language; level: 'standard';
 };
 export type ServiceStatus = { ready: boolean; provider: 'openai' | 'groq' | 'gemini'; model?: string };
 export class ApiError extends Error {

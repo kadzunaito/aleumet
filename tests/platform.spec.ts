@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test('language, privacy, accessibility and missing-key state', async ({ page }) => {
   await page.goto('/');
+  await expect(page.getByRole('combobox')).toHaveCount(0);
   await expect(page.locator('html')).toHaveAttribute('lang', 'kk');
   await expect(page.getByText('ЖИ серверде бапталмаған.', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'РУС', exact: true }).click();
@@ -44,6 +45,7 @@ test('result tabs omit empty sections; compare, copy and download work', async (
   await page.route('**/api/status', route => route.fulfill({ json: { ready: true, provider: 'openai', model: 'ui-test-only' } }));
   await page.route('**/api/simplify', async route => {
     expect(route.request().postDataJSON().consent).toBe(true);
+    expect(route.request().postDataJSON()).not.toHaveProperty('level');
     await route.fulfill({ json: {
       title: 'Заявление', language: 'ru', level: 'standard', incomplete: false, warnings: [],
       sections: { simple: ['Подайте заявление до 15 марта 2027 года. Выплата — 25 000 тенге.'], summary: ['Срок подачи и сумма выплаты.'], keyPoints: [], terms: [], rights: [], deadlines: ['15 марта 2027 года; 25 000 тенге.'], steps: [] },
@@ -56,6 +58,8 @@ test('result tabs omit empty sections; compare, copy and download work', async (
   await page.getByLabel('Согласен отправить текст', { exact: false }).check();
   await page.getByRole('button', { name: 'Объяснить простыми словами', exact: true }).click();
   await expect(page.getByRole('tab')).toHaveCount(3);
+  await expect(page.getByRole('button', { name: 'Озвучить', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Согласен на передачу текста голосовой службе', { exact: false })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: 'Что делать?' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Сроки и ограничения' }).click();
   await expect(page.getByRole('tabpanel')).toContainText('25 000 тенге');
