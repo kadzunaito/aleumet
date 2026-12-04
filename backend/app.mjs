@@ -15,7 +15,7 @@ export function createApp(options = {}) {
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.get('/api/status', (_req, res) => {
     try { const { provider, model } = providerConfig(); res.json({ ready: true, provider, model }); }
-    catch { res.json({ ready: false, provider: process.env.AI_PROVIDER === 'groq' ? 'groq' : 'openai' }); }
+    catch { res.json({ ready: false, provider: ['groq', 'gemini'].includes(process.env.AI_PROVIDER) ? process.env.AI_PROVIDER : 'openai' }); }
   });
   const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 15, standardHeaders: 'draft-8', legacyHeaders: false, handler: (_req, res) => res.status(429).json({ code: 'RATE_LIMIT' }) });
   app.use('/api', (req, _res, next) => {

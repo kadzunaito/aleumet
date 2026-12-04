@@ -5,7 +5,7 @@ export type Explanation = {
   title: string; sections: Record<SectionKey, string[]>; warnings: string[];
   incomplete: boolean; language: Language; level: Level;
 };
-export type ServiceStatus = { ready: boolean; provider: 'openai' | 'groq'; model?: string };
+export type ServiceStatus = { ready: boolean; provider: 'openai' | 'groq' | 'gemini'; model?: string };
 export class ApiError extends Error {
   constructor(public code: string) { super(code); }
 }

@@ -21,6 +21,28 @@ describe('Контракты и реальные AI-запросы', () => {
   it('не выдумывает ответ при отсутствии ключа', () => {
     expect(() => providerConfig({ AI_PROVIDER: 'openai' })).toThrow('AI_NOT_CONFIGURED');
     expect(() => providerConfig({ AI_PROVIDER: 'unknown', OPENAI_API_KEY: 'x' })).toThrow('AI_NOT_CONFIGURED');
+    expect(() => providerConfig({ AI_PROVIDER: 'gemini' })).toThrow('AI_NOT_CONFIGURED');
+  });
+  it('Gemini использует только фиксированный endpoint Google и серверный ключ', async () => {
+    const google = providerConfig({ AI_PROVIDER: 'gemini', GEMINI_API_KEY: 'fixture-google-key', GEMINI_MODEL: 'gemini-3.5-flash-lite' });
+    expect(google.url).toBe('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '{"ok":true}' } }] })));
+    expect(await completion(google, [{ role: 'user', content: 'fixture' }], {}, 'test', new AbortController().signal, fetcher)).toEqual({ ok: true });
+    const init = fetcher.mock.calls[0][1];
+    expect(init.headers.Authorization).toBe('Bearer fixture-google-key');
+    expect(init.body).not.toContain('fixture-google-key');
+    expect(JSON.parse(init.body).store).toBeUndefined();
+    expect(JSON.parse(init.body).reasoning_effort).toBe('low');
+  });
+  it('различает отсутствие средств и лимит частоты, не раскрывая ответ провайдера', async () => {
+    for (const [status, code] of [[402, 'AI_BILLING_REQUIRED'], [429, 'AI_RATE_LIMIT']]) {
+      const fetcher = vi.fn().mockResolvedValue(new Response('private billing details', { status }));
+      await expect(completion(config, [], {}, 'test', new AbortController().signal, fetcher)).rejects.toThrow(code);
+    }
+  });
+  it('распознаёт недействительный ключ Gemini при HTTP 400', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { details: [{ reason: 'API_KEY_INVALID' }] } }), { status: 400 }));
+    await expect(completion({ ...config, provider: 'gemini' }, [], {}, 'test', new AbortController().signal, fetcher)).rejects.toThrow('AI_AUTH_ERROR');
   });
   it('проверяет структуру ответа и допускает пустые неприменимые разделы', () => {
     expect(validateExplanation(result()).sections.steps).toEqual([]);

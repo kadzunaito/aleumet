@@ -12,6 +12,6 @@ export default defineConfig({
     command: 'npm start',
     url: 'http://127.0.0.1:3003/api/status',
     reuseExistingServer: false,
-    env: { PORT: '3003', WEB_ORIGIN: 'http://127.0.0.1:3003', OPENAI_API_KEY: '', GROQ_API_KEY: '' },
+    env: { PORT: '3003', WEB_ORIGIN: 'http://127.0.0.1:3003', OPENAI_API_KEY: '', GROQ_API_KEY: '', GEMINI_API_KEY: '' },
   },
 });

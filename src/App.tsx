@@ -20,7 +20,7 @@ function Privacy({ t, close }: { t: Messages; close: () => void }) {
     <button className="icon-button modal-close" onClick={close} aria-label={t.close}><X size={20} /></button>
     <span className="feature-icon"><ShieldCheck size={27} /></span><h2 id={id}>{t.privacyTitle}</h2>
     <p>{t.privacyBody}</p><p>{t.privacyProvider}</p><p>{t.privacyVoice}</p>
-    <div className="provider-links"><a href="https://openai.com/policies/privacy-policy/" target="_blank" rel="noopener noreferrer">OpenAI <ExternalLink size={13} /></a><a href="https://groq.com/privacy-policy/" target="_blank" rel="noopener noreferrer">Groq <ExternalLink size={13} /></a></div>
+    <div className="provider-links"><a href="https://openai.com/policies/privacy-policy/" target="_blank" rel="noopener noreferrer">OpenAI <ExternalLink size={13} /></a><a href="https://groq.com/privacy-policy/" target="_blank" rel="noopener noreferrer">Groq <ExternalLink size={13} /></a><a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">Gemini <ExternalLink size={13} /></a></div>
     <button className="primary-button" onClick={close}>{t.understand}<Check size={16} /></button>
   </dialog>;
 }
@@ -153,7 +153,7 @@ export default function App() {
     if (input.current) input.current.value = '';
   }
   const availableTabs = result ? (Object.keys(sectionLabels[language]) as SectionKey[]).filter(key => result.sections[key]?.length) : [];
-  const providerName = status?.provider === 'groq' ? 'Groq' : 'OpenAI';
+  const providerName = status?.provider === 'gemini' ? 'Google Gemini' : status?.provider === 'groq' ? 'Groq' : 'OpenAI';
   return <div className="platform" style={{ '--reading-size': `${fontSize}px` } as React.CSSProperties}>
     <a href="#assistant" className="skip-link">{t.skip}</a>
     <header className="header"><div className="container header-inner">

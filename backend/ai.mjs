@@ -3,11 +3,15 @@ import { explanationSchema, PublicError, validateExplanation } from './contracts
 
 export function providerConfig(env = process.env) {
   const provider = env.AI_PROVIDER || 'openai';
-  if (!['openai', 'groq'].includes(provider)) throw new PublicError('AI_NOT_CONFIGURED', 503);
-  const key = provider === 'openai' ? env.OPENAI_API_KEY : env.GROQ_API_KEY;
-  const model = provider === 'openai' ? (env.OPENAI_MODEL || 'gpt-4.1-mini') : (env.GROQ_MODEL || 'openai/gpt-oss-120b');
+  const providers = {
+    openai: { key: env.OPENAI_API_KEY, model: env.OPENAI_MODEL || 'gpt-4.1-mini', url: 'https://api.openai.com/v1/chat/completions' },
+    groq: { key: env.GROQ_API_KEY, model: env.GROQ_MODEL || 'openai/gpt-oss-120b', url: 'https://api.groq.com/openai/v1/chat/completions' },
+    gemini: { key: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || 'gemini-3.5-flash-lite', url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions' },
+  };
+  if (!Object.hasOwn(providers, provider)) throw new PublicError('AI_NOT_CONFIGURED', 503);
+  const { key, model, url } = providers[provider];
   if (!key?.trim()) throw new PublicError('AI_NOT_CONFIGURED', 503);
-  return { provider, key, model, url: provider === 'openai' ? 'https://api.openai.com/v1/chat/completions' : 'https://api.groq.com/openai/v1/chat/completions' };
+  return { provider, key, model, url };
 }
 
 export async function completion(config, messages, schema, name, signal, fetcher = fetch) {
@@ -20,6 +24,7 @@ export async function completion(config, messages, schema, name, signal, fetcher
         max_completion_tokens: 10000,
         response_format: { type: 'json_schema', json_schema: { name, strict: true, schema } },
         ...(config.provider === 'openai' ? { store: false } : {}),
+        ...(config.provider === 'gemini' ? { reasoning_effort: 'low' } : {}),
       }),
       signal: AbortSignal.any([signal, AbortSignal.timeout(55000)]),
     });
@@ -28,6 +33,12 @@ export async function completion(config, messages, schema, name, signal, fetcher
     throw new PublicError(error?.name === 'TimeoutError' ? 'AI_TIMEOUT' : 'AI_UNAVAILABLE', 502);
   }
   if (!response.ok) {
+    if (response.status === 402) throw new PublicError('AI_BILLING_REQUIRED', 503);
+    if (config.provider === 'gemini' && response.status === 400) {
+      let code;
+      try { code = (await response.json()).error?.details?.find(item => typeof item.reason === 'string')?.reason; } catch {}
+      if (code === 'API_KEY_INVALID' || code === 'API_KEY_EXPIRED') throw new PublicError('AI_AUTH_ERROR', 503);
+    }
     if ([401, 403].includes(response.status)) throw new PublicError('AI_AUTH_ERROR', 503);
     if (response.status === 429) throw new PublicError('AI_RATE_LIMIT', 429);
     throw new PublicError('AI_UNAVAILABLE', 502);
